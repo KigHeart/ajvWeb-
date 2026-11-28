@@ -76,6 +76,30 @@ export interface AdminHealthStatus {
   database: string;
   emailAlertsConfigured: boolean;
   webhookAlertsConfigured: boolean;
+  agentIntakeEnabled: boolean;
+}
+
+export interface AgentIntakeAssessment {
+  assessmentId: string;
+  inquiryId: string;
+  leadType: "founder" | "training" | "partnership" | "workflow-discovery" | "enterprise";
+  fit: "strong" | "possible" | "weak";
+  fitScore: number;
+  priority: "high" | "normal" | "low";
+  summary: string;
+  qualificationReasons: string[];
+  missingInformation: string[];
+  recommendedNextStep: string;
+  requiresHumanReview: true;
+  assessedAt: string;
+  ledgerHead: string;
+}
+
+export interface AgentIntakeResult {
+  inquiryId: string;
+  status: "queued" | "complete" | "failed";
+  assessment: AgentIntakeAssessment | null;
+  updatedAt: string;
 }
 
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
@@ -240,6 +264,15 @@ export async function deleteInquiry(inquiryId: string): Promise<void> {
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Failed to delete inquiry.'));
   }
+}
+
+export async function fetchAgentIntakeAssessment(inquiryId: string): Promise<AgentIntakeResult | null> {
+  const res = await fetch(`/api/inquiries/${encodeURIComponent(inquiryId)}/agent-assessment`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, 'Unable to load agent assessment.'));
+  const data = await res.json() as { ok: boolean; item: AgentIntakeResult | null };
+  return data.item ?? null;
 }
 
 export async function fetchTeamMembers(): Promise<TeamMemberRecord[]> {
