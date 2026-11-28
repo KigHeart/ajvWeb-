@@ -43,6 +43,8 @@ jobs:
         run: npm run build
       - name: Build production server bundle
         run: npm run build:server
+      - name: Build standalone agent runtime bundle
+        run: npm run build:agent
 
   build-image:
     runs-on: ubuntu-latest
