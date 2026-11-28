@@ -78,3 +78,22 @@ test("deletes only the requested inquiry and reports missing IDs", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("persists and retrieves agent intake assessments independently of inquiry triage", () => {
+  const { dir, store } = fixture();
+  try {
+    const assessment = { fit: "strong", fitScore: 82, requiresHumanReview: true };
+    store.saveIntakeAssessment("test-id", "queued", null);
+    assert.equal(store.getIntakeAssessment("test-id")?.status, "queued");
+    store.saveIntakeAssessment("test-id", "complete", assessment, "2026-11-28T10:00:00.000Z");
+    const saved = store.getIntakeAssessment("test-id");
+    assert.equal(saved?.status, "complete");
+    assert.deepEqual(saved?.assessment, assessment);
+    assert.equal(saved?.updatedAt, "2026-11-28T10:00:00.000Z");
+    assert.equal(store.listInquiries()[0].status, "new");
+    assert.equal(store.getIntakeAssessment("missing"), null);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
