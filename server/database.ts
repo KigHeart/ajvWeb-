@@ -524,6 +524,10 @@ export function openDatabase(filename: string) {
         inquiryId, status, assessmentJson: assessment === null ? null : JSON.stringify(assessment), updatedAt,
       });
     },
+    listQueuedIntakeAssessmentIds(limit = 25): string[] {
+      const rows = db.prepare("SELECT inquiry_id FROM intake_assessments WHERE status = 'queued' ORDER BY updated_at ASC LIMIT ?").all(Math.max(1, Math.min(100, limit))) as { inquiry_id: string }[];
+      return rows.map((row) => row.inquiry_id);
+    },
     getIntakeAssessment(inquiryId: string): StoredIntakeAssessment | null {
       const row = getIntakeAssessmentStmt.get(inquiryId) as
         | { inquiry_id: string; status: IntakeAssessmentStatus; assessment_json: string | null; updated_at: string }
