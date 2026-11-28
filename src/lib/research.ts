@@ -4,6 +4,7 @@ import {
   type ResearchNote,
 } from '../data/research';
 import { authHeaders } from './authSession';
+import { apiUrl } from './apiBase';
 
 export interface ResearchNoteInput {
   title: string;
@@ -34,7 +35,7 @@ export async function fetchPublishedResearchNotes(): Promise<ResearchNote[]> {
     return BASELINE_RESEARCH_NOTES;
   }
   try {
-    const res = await fetch('/api/research');
+    const res = await fetch(apiUrl('/api/research')));
     if (!res.ok) return BASELINE_RESEARCH_NOTES;
     const data = (await res.json()) as { items?: ResearchNote[] };
     const stored = Array.isArray(data.items) ? data.items : [];
@@ -46,7 +47,7 @@ export async function fetchPublishedResearchNotes(): Promise<ResearchNote[]> {
 }
 
 export async function fetchAdminResearchNotes(): Promise<ResearchNote[]> {
-  const res = await fetch('/api/admin/research', { headers: authHeaders() });
+  const res = await fetch(apiUrl('/api/admin/research')), { headers: authHeaders() });
   if (!res.ok) {
     throw new Error(await parseError(res, 'Unable to load research notes.'));
   }
@@ -59,7 +60,7 @@ export async function saveResearchNote(
   input: ResearchNoteInput,
 ): Promise<void> {
   const url = id ? `/api/research/${encodeURIComponent(id)}` : '/api/research';
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     method: id ? 'PUT' : 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(input),
@@ -70,7 +71,7 @@ export async function saveResearchNote(
 }
 
 export async function deleteResearchNote(id: string): Promise<void> {
-  const res = await fetch(`/api/research/${encodeURIComponent(id)}`, {
+  const res = await fetch(apiUrl(`/api/research/${encodeURIComponent(id)}`)), {
     method: 'DELETE',
     headers: authHeaders(),
   });
