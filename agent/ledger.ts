@@ -10,9 +10,23 @@ export type LedgerKind =
   | "validation_failed"
   | "tool_allowed"
   | "tool_denied"
-  | "approval_granted"
+  | "tool_failed"
   | "run_completed"
-  | "run_failed";
+  | "run_failed"
+  // Authority events (run id "authority"): every grant, approval and switch is audited.
+  | "approver_added"
+  | "agent_registered"
+  | "agent_grant_changed"
+  | "agent_suspended"
+  | "agent_reinstated"
+  | "approval_requested"
+  | "approval_decided"
+  | "approval_consumed"
+  | "approval_expired"
+  | "kill_switch_engaged"
+  | "kill_switch_released"
+  | "draft_created"
+  | "cap_exceeded";
 
 export interface LedgerEvent {
   seq: number;
