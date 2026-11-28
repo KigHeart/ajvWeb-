@@ -1,4 +1,5 @@
 import type { FounderTrack, InquiryLane, PartnerType, TrainingFocus } from '../data/memorandum';
+import { apiUrl } from './apiBase';
 import {
   authHeaders,
   clearPortalSession,
