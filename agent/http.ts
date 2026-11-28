@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import type { Ledger } from "./ledger";
 import type { ModelProvider } from "./model";
 import { AGENT_NAME, runWorkflowMapper } from "./workflowMapper";
+import { assessIntake, type IntakeRequest } from "./intake";
 
 export interface AgentServiceDependencies {
   apiKey: string;
@@ -67,5 +68,36 @@ export function createAgentApp({ apiKey, model, ledger }: AgentServiceDependenci
     }
   });
 
+
+  app.post("/v1/intake-assessments", async (req: Request, res: Response) => {
+    if (!safeEqual(bearer(req), apiKey)) {
+      res.status(401).json({ ok: false, error: "Agent service authentication required" });
+      return;
+    }
+    const body = req.body as Record<string, unknown> | null;
+    const lane = body?.lane;
+    const inquiryId = typeof body?.inquiryId === "string" ? body.inquiryId.trim() : "";
+    const subTrack = typeof body?.subTrack === "string" ? body.subTrack.trim() : "";
+    const organisation = typeof body?.organisation === "string" ? body.organisation.trim() : "";
+    const website = typeof body?.website === "string" ? body.website.trim() : "";
+    const teamSize = typeof body?.teamSize === "string" ? body.teamSize.trim() : "";
+    const message = typeof body?.message === "string" ? body.message.trim() : "";
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(inquiryId) ||
+        (lane !== "founder" && lane !== "training" && lane !== "partner") ||
+        !subTrack || subTrack.length > 40 || organisation.length > 140 ||
+        website.length > 300 || teamSize.length > 40 || message.length > 2000) {
+      res.status(400).json({ ok: false, error: "Invalid intake assessment payload" });
+      return;
+    }
+    try {
+      const assessment = await assessIntake(
+        { model, ledger },
+        { inquiryId, lane, subTrack, organisation, website, teamSize, message } satisfies IntakeRequest,
+      );
+      res.status(201).json({ ok: true, assessment });
+    } catch {
+      res.status(422).json({ ok: false, error: "Intake assessment failed schema validation or model execution" });
+    }
+  });
   return app;
 }
