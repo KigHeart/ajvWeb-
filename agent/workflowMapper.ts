@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { Authority } from "./authority";
 import { analyzeConstraints, type ConstraintAnalysis } from "./constraints";
 import type { Ledger } from "./ledger";
 import type { ModelProvider } from "./model";
+import { meteredProvider } from "./meteredModel";
 import { thresholdTier, totalScore } from "./scorecard";
 import { parseWorkflowMap, type ProposedOpportunity, type WorkflowMap } from "./workflowMap";
 
@@ -57,14 +59,22 @@ function extractJson(reply: string): unknown {
 export interface MapperDeps {
   model: ModelProvider;
   ledger: Ledger;
+  /** The mapper runs only if its registered identity is active and within its model budget. */
+  authority: Authority;
   maxAttempts?: number;
   runId?: string;
 }
 
-export async function runWorkflowMapper({ model, ledger, maxAttempts = 2, runId = randomUUID() }: MapperDeps, request: MapRequest): Promise<MapperReport> {
+export async function runWorkflowMapper({ model: rawModel, ledger, authority, maxAttempts = 2, runId = randomUUID() }: MapperDeps, request: MapRequest): Promise<MapperReport> {
+  const model = meteredProvider(rawModel, authority, AGENT_NAME);
   const description = request.workflowDescription.trim();
   if (!request.organisation.trim() || description.length < 20) {
     throw new Error("organisation and a workflow description of at least 20 characters are required");
+  }
+  const allowed = authority.guardian.authorize({ agentId: AGENT_NAME, scope: "read" });
+  if (!allowed.ok) {
+    ledger.append(runId, "run_failed", AGENT_NAME, { stage: "authority", reason: allowed.reason });
+    throw new Error(`workflow mapper not permitted to run: ${allowed.reason}`);
   }
   // The ledger keeps digests, not client text: it is an audit trail, not a copy of their data.
   ledger.append(runId, "run_started", AGENT_NAME, {
