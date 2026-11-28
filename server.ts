@@ -257,9 +257,79 @@ function requireOwner(req: AuthenticatedRequest, res: Response, next: NextFuncti
   });
 }
 
+async function dispatchIntakeAssessment(
+  store: ReturnType<typeof openDatabase>,
+  inquiryId: string,
+  payload: InquiryPayload,
+): Promise<void> {
+  const enabled = process.env.AJENTIR_AGENT_INTAKE_ENABLED === "true";
+  const runtimeUrl = process.env.AJENTIR_AGENT_RUNTIME_URL?.trim();
+  const apiKey = process.env.AJENTIR_AGENT_API_KEY?.trim();
+  if (!enabled || !runtimeUrl || !apiKey) return;
+
+  store.saveIntakeAssessment(inquiryId, "queued", null);
+  try {
+    const base = new URL(runtimeUrl);
+    if (base.protocol !== "https:" && !(base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname))) {
+      throw new Error("Agent runtime must use HTTPS outside localhost");
+    }
+    const response = await fetch(new URL("/v1/intake-assessments", base), {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        inquiryId,
+        lane: payload.lane,
+        subTrack: payload.subTrack,
+        organisation: payload.company,
+        website: payload.website,
+        teamSize: payload.teamSize,
+        message: payload.message,
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!response.ok) throw new Error(`Agent runtime returned HTTP ${response.status}`);
+    const body = await response.json() as { ok?: boolean; assessment?: unknown };
+    if (body.ok !== true || !body.assessment || typeof body.assessment !== "object") {
+      throw new Error("Agent runtime returned an invalid assessment envelope");
+    }
+    store.saveIntakeAssessment(inquiryId, "complete", body.assessment);
+  } catch {
+    store.saveIntakeAssessment(inquiryId, "failed", null);
+  }
+}
+
 async function startServer() {
   const store = openDatabase(DB_PATH);
+  if (process.env.AJENTIR_AGENT_INTAKE_ENABLED === "true") {
+    const existingInquiries = store.listInquiries();
+    for (const inquiryId of store.listQueuedIntakeAssessmentIds(25)) {
+      const inquiry = existingInquiries.find((item) => item.id === inquiryId);
+      if (inquiry) void dispatchIntakeAssessment(store, inquiryId, inquiry);
+    }
+  }
   const app = express();
+  const allowedOrigins = new Set(
+    (process.env.AJENTIR_ALLOWED_ORIGINS || "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const origin = req.header("Origin");
+    const allowed = Boolean(origin && allowedOrigins.has(origin));
+    if (allowed && origin) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.setHeader("Access-Control-Max-Age", "600");
+    }
+    if (req.method === "OPTIONS") {
+      res.status(allowed ? 204 : 403).end();
+      return;
+    }
+    next();
+  });
   const ventureDesk = createVentureDeskRouter();
   app.use("/api/venture-desk", ventureDesk.router);
 
@@ -324,6 +394,7 @@ async function startServer() {
     });
 
     void dispatchAlerts(id.slice(0, 8).toUpperCase(), payload);
+    void dispatchIntakeAssessment(store, id, payload);
     res.status(201).json({ ok: true, id });
   });
 
@@ -453,6 +524,7 @@ async function startServer() {
       database: "sqlite",
       emailAlertsConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
       webhookAlertsConfigured: Boolean(process.env.ALERT_WEBHOOK_URL?.trim()),
+      agentIntakeEnabled: process.env.AJENTIR_AGENT_INTAKE_ENABLED === "true" && Boolean(process.env.AJENTIR_AGENT_RUNTIME_URL?.trim() && process.env.AJENTIR_AGENT_API_KEY?.trim()),
     });
   });
 
@@ -470,6 +542,19 @@ async function startServer() {
   // Admin Inquiry Management
   app.get("/api/inquiries", requireAdmin, (_req: Request, res: Response) => {
     res.json({ items: store.listInquiries() });
+  });
+
+  app.get("/api/inquiries/:id/agent-assessment", requireAdmin, (req: Request, res: Response) => {
+    const { id } = req.params;
+    if (!isValidId(id)) {
+      res.status(400).json({ ok: false, error: "Invalid inquiry ID" });
+      return;
+    }
+    if (!store.listInquiries().some((item) => item.id === id)) {
+      res.status(404).json({ ok: false, error: "Inquiry not found" });
+      return;
+    }
+    res.json({ ok: true, item: store.getIntakeAssessment(id) });
   });
 
   app.patch("/api/inquiries/:id", requireAdmin, (req: Request, res: Response) => {

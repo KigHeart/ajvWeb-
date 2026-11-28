@@ -27,6 +27,9 @@ export type StoredInquiry = InquiryPayload & {
   updatedAt: string;
 };
 
+export type IntakeAssessmentStatus = "queued" | "complete" | "failed";
+export type StoredIntakeAssessment = { inquiryId: string; status: IntakeAssessmentStatus; assessment: unknown | null; updatedAt: string };
+
 export type StoredSiteConfig = SiteConfigPayload & {
   updatedAt: string;
 };
@@ -255,6 +258,13 @@ export function openDatabase(filename: string) {
     CREATE INDEX IF NOT EXISTS inquiries_created_at_idx ON inquiries(created_at DESC);
     CREATE INDEX IF NOT EXISTS inquiries_status_idx ON inquiries(status, created_at DESC);
 
+    CREATE TABLE IF NOT EXISTS intake_assessments (
+      inquiry_id TEXT PRIMARY KEY NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('queued','complete','failed')),
+      assessment_json TEXT,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS site_config (
       id TEXT PRIMARY KEY NOT NULL,
       incubation_status TEXT NOT NULL CHECK (incubation_status IN ('Open','By Intro','Waitlist')),
@@ -348,6 +358,13 @@ export function openDatabase(filename: string) {
       notes=@notes, updated_at=@updatedAt WHERE id=@id
   `);
   const remove = db.prepare("DELETE FROM inquiries WHERE id = ?");
+  const saveIntakeAssessmentStmt = db.prepare(`
+    INSERT INTO intake_assessments (inquiry_id, status, assessment_json, updated_at)
+    VALUES (@inquiryId, @status, @assessmentJson, @updatedAt)
+    ON CONFLICT(inquiry_id) DO UPDATE SET
+      status=excluded.status, assessment_json=excluded.assessment_json, updated_at=excluded.updated_at
+  `);
+  const getIntakeAssessmentStmt = db.prepare("SELECT * FROM intake_assessments WHERE inquiry_id = ?");
 
   const getSiteStmt = db.prepare("SELECT * FROM site_config WHERE id = 'site'");
   const upsertSiteStmt = db.prepare(`
@@ -496,6 +513,31 @@ export function openDatabase(filename: string) {
     },
     deleteInquiry(id: string): boolean {
       return remove.run(id).changes === 1;
+    },
+    saveIntakeAssessment(
+      inquiryId: string,
+      status: IntakeAssessmentStatus,
+      assessment: unknown | null,
+      updatedAt = new Date().toISOString(),
+    ): void {
+      saveIntakeAssessmentStmt.run({
+        inquiryId, status, assessmentJson: assessment === null ? null : JSON.stringify(assessment), updatedAt,
+      });
+    },
+    listQueuedIntakeAssessmentIds(limit = 25): string[] {
+      const rows = db.prepare("SELECT inquiry_id FROM intake_assessments WHERE status = 'queued' ORDER BY updated_at ASC LIMIT ?").all(Math.max(1, Math.min(100, limit))) as { inquiry_id: string }[];
+      return rows.map((row) => row.inquiry_id);
+    },
+    getIntakeAssessment(inquiryId: string): StoredIntakeAssessment | null {
+      const row = getIntakeAssessmentStmt.get(inquiryId) as
+        | { inquiry_id: string; status: IntakeAssessmentStatus; assessment_json: string | null; updated_at: string }
+        | undefined;
+      if (!row) return null;
+      let assessment: unknown | null = null;
+      if (row.assessment_json) {
+        try { assessment = JSON.parse(row.assessment_json) as unknown; } catch { assessment = null; }
+      }
+      return { inquiryId: row.inquiry_id, status: row.status, assessment, updatedAt: row.updated_at };
     },
 
     getSiteConfig(): StoredSiteConfig {

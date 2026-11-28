@@ -1,4 +1,5 @@
 import type { FounderTrack, InquiryLane, PartnerType, TrainingFocus } from '../data/memorandum';
+import { apiUrl } from './apiBase';
 import {
   authHeaders,
   clearPortalSession,
@@ -76,6 +77,30 @@ export interface AdminHealthStatus {
   database: string;
   emailAlertsConfigured: boolean;
   webhookAlertsConfigured: boolean;
+  agentIntakeEnabled: boolean;
+}
+
+export interface AgentIntakeAssessment {
+  assessmentId: string;
+  inquiryId: string;
+  leadType: "founder" | "training" | "partnership" | "workflow-discovery" | "enterprise";
+  fit: "strong" | "possible" | "weak";
+  fitScore: number;
+  priority: "high" | "normal" | "low";
+  summary: string;
+  qualificationReasons: string[];
+  missingInformation: string[];
+  recommendedNextStep: string;
+  requiresHumanReview: true;
+  assessedAt: string;
+  ledgerHead: string;
+}
+
+export interface AgentIntakeResult {
+  inquiryId: string;
+  status: "queued" | "complete" | "failed";
+  assessment: AgentIntakeAssessment | null;
+  updatedAt: string;
 }
 
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
@@ -114,7 +139,7 @@ export async function submitInquiry(input: CreateInquiryInput): Promise<{ id: st
     throw new Error('Please enter your name and a valid email address.');
   }
 
-  const res = await fetch('/api/inquiries', {
+  const res = await fetch(apiUrl('/api/inquiries'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -142,7 +167,7 @@ export async function fetchAuthStatus(): Promise<AuthStatus> {
   if (isStaticHosting()) {
     return { envPasscodeConfigured: false, ownerClaimed: true, ownerEmailHint: '' };
   }
-  const res = await fetch('/api/auth/status');
+  const res = await fetch(apiUrl('/api/auth/status'));
   if (!res.ok) {
     throw new Error('Unable to reach server authentication.');
   }
@@ -154,7 +179,7 @@ export async function claimPortalPassword(input: {
   email: string;
   password: string;
 }): Promise<PortalUser> {
-  const res = await fetch('/api/auth/claim', {
+  const res = await fetch(apiUrl('/api/auth/claim'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -171,7 +196,7 @@ export async function loginPortal(input: {
   email?: string;
   password: string;
 }): Promise<PortalUser> {
-  const res = await fetch('/api/auth/login', {
+  const res = await fetch(apiUrl('/api/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -189,7 +214,7 @@ export function logoutPortal(): void {
 }
 
 export async function fetchInquiries(): Promise<InquiryRecord[]> {
-  const res = await fetch('/api/inquiries', { headers: authHeaders() });
+  const res = await fetch(apiUrl('/api/inquiries'), { headers: authHeaders() });
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Unable to load inquiries.'));
   }
@@ -217,7 +242,7 @@ export async function updateInquiryTriage(
     notes: string;
   },
 ): Promise<void> {
-  const res = await fetch(`/api/inquiries/${encodeURIComponent(inquiryId)}`, {
+  const res = await fetch(apiUrl(`/api/inquiries/${encodeURIComponent(inquiryId)}`), {
     method: 'PATCH',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
@@ -233,7 +258,7 @@ export async function updateInquiryTriage(
 }
 
 export async function deleteInquiry(inquiryId: string): Promise<void> {
-  const res = await fetch(`/api/inquiries/${encodeURIComponent(inquiryId)}`, {
+  const res = await fetch(apiUrl(`/api/inquiries/${encodeURIComponent(inquiryId)}`), {
     method: 'DELETE',
     headers: authHeaders(),
   });
@@ -242,8 +267,17 @@ export async function deleteInquiry(inquiryId: string): Promise<void> {
   }
 }
 
+export async function fetchAgentIntakeAssessment(inquiryId: string): Promise<AgentIntakeResult | null> {
+  const res = await fetch(apiUrl(`/api/inquiries/${encodeURIComponent(inquiryId)}/agent-assessment`), {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(await parseErrorMessage(res, 'Unable to load agent assessment.'));
+  const data = await res.json() as { ok: boolean; item: AgentIntakeResult | null };
+  return data.item ?? null;
+}
+
 export async function fetchTeamMembers(): Promise<TeamMemberRecord[]> {
-  const res = await fetch('/api/team', { headers: authHeaders() });
+  const res = await fetch(apiUrl('/api/team'), { headers: authHeaders() });
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Unable to load team members.'));
   }
@@ -261,7 +295,7 @@ export async function addTeamMember(input: {
   displayName: string;
   password: string;
 }): Promise<TeamMemberRecord> {
-  const res = await fetch('/api/team', {
+  const res = await fetch(apiUrl('/api/team'), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(input),
@@ -276,7 +310,7 @@ export async function addTeamMember(input: {
 }
 
 export async function removeTeamMember(memberId: string): Promise<void> {
-  const res = await fetch(`/api/team/${encodeURIComponent(memberId)}`, {
+  const res = await fetch(apiUrl(`/api/team/${encodeURIComponent(memberId)}`), {
     method: 'DELETE',
     headers: authHeaders(),
   });
@@ -286,7 +320,7 @@ export async function removeTeamMember(memberId: string): Promise<void> {
 }
 
 export async function fetchAdminHealth(): Promise<AdminHealthStatus> {
-  const res = await fetch('/api/admin/health', { headers: authHeaders() });
+  const res = await fetch(apiUrl('/api/admin/health'), { headers: authHeaders() });
   if (!res.ok) {
     throw new Error('Unable to inspect server health.');
   }
@@ -298,7 +332,7 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
     return DEFAULT_SITE_CONFIG;
   }
   try {
-    const res = await fetch('/api/site-config');
+    const res = await fetch(apiUrl('/api/site-config'));
     if (!res.ok) return DEFAULT_SITE_CONFIG;
     const data = (await res.json()) as {
       incubationStatus?: IncubationStatus;
@@ -319,7 +353,7 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
 }
 
 export async function saveSiteConfig(config: SiteConfig): Promise<void> {
-  const res = await fetch('/api/site-config', {
+  const res = await fetch(apiUrl('/api/site-config'), {
     method: 'PUT',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({

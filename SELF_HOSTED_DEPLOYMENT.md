@@ -43,3 +43,28 @@ The repository does not currently include a systemd unit or Windows service wrap
 ## Data protection
 
 The `data/` directory is excluded from version control. Back up the SQLite database while using SQLite's backup mechanism or a consistent snapshot; test restoration. Restrict file permissions to the service account. Never commit the database, production exports, secrets, or inquiry data.
+
+## Agentic inquiry qualification (opt-in)
+
+The agent runtime is a separate process. Configure its own environment using `.env.agent.example`, then build and start it with `npm run build:agent` and `npm run start:agent`. The runtime needs a private model-provider key and a random `AJENTIR_AGENT_API_KEY` of at least 32 characters. Do not place either secret in the React/Vite environment or GitHub Pages.
+
+On the self-hosted API, set:
+
+- `AJENTIR_AGENT_INTAKE_ENABLED=true`
+- `AJENTIR_AGENT_RUNTIME_URL=https://<private-agent-runtime-host>`
+- `AJENTIR_AGENT_API_KEY=<same shared service key>`
+
+Leave the feature disabled until the separate runtime is deployed, reachable over HTTPS, and configured with the matching key. Local development may use an HTTP localhost URL. The API saves the inquiry first, queues qualification, sends only the business intake fields needed for assessment (not the contact name or email), and stores the structured result in SQLite. Queued work is retried on API restart. Portal users can inspect the assessment and its ledger hash.
+
+The assessment is advisory and explicitly requires human review. It does not send customer messages, change inquiry status, quote prices, create contracts, or execute external actions. If the runtime is unavailable, the inquiry remains safely stored and the assessment is marked failed for manual follow-up. No AI processing occurs while the feature flag is false.
+
+### Connecting the GitHub Pages portal to the self-hosted API
+
+If the public frontend remains on GitHub Pages while the API runs on a separate Ajentir-controlled host:
+
+1. Add a GitHub Actions repository variable named `VITE_API_BASE_URL` containing the API origin only, for example `https://api.your-ajentir-domain.example` (no trailing slash). It is a public URL, not a secret.
+2. Set `AJENTIR_ALLOWED_ORIGINS=https://kigheart.github.io` on the API host. Add other exact production origins as comma-separated values only when required.
+3. Re-run the Pages deployment. The frontend then sends portal/API requests to that configured origin; without the variable it continues to use same-origin `/api` paths.
+4. Keep TLS enabled. The API CORS middleware permits only configured origins and the required Authorization/Content-Type headers; it does not enable credentialed cross-origin cookies.
+
+Do not point the public site at an API host until that host has valid TLS, firewall restrictions, backups, admin authentication and the required environment secrets.

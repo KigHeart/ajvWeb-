@@ -504,6 +504,10 @@ export function InquiryModal({ open, preset, onClose }: InquiryModalProps) {
                 />
               </div>
 
+              <p className="text-[10px] leading-relaxed text-[#7E9094]">
+                Ajentir may use AI-assisted analysis of the business and workflow details you submit to help qualify an inquiry. Contact details are not sent to the assessment model, and recommendations remain subject to human review.
+              </p>
+
               {error && (
                 <p role="alert" className="text-xs font-medium text-[#9A3412]">
                   {error}

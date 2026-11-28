@@ -21,6 +21,7 @@ import {
   deleteInquiry,
   exportInquiriesToCsv,
   fetchAdminHealth,
+  fetchAgentIntakeAssessment,
   fetchAuthStatus,
   fetchInquiries,
   fetchSiteConfig,
@@ -31,6 +32,7 @@ import {
   saveSiteConfig,
   updateInquiryTriage,
   type AdminHealthStatus,
+  type AgentIntakeResult,
   type AuthStatus,
   type IncubationStatus,
   type InquiryRecord,
@@ -132,6 +134,8 @@ export function AdminPortalModal({
   const [laneFilter, setLaneFilter] = useState<'all' | InquiryLane>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | InquiryStatus>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [agentAssessment, setAgentAssessment] = useState<AgentIntakeResult | null>(null);
+  const [agentAssessmentLoading, setAgentAssessmentLoading] = useState(false);
   const [draftStatus, setDraftStatus] = useState<InquiryStatus>('new');
   const [draftStageTag, setDraftStageTag] = useState<StageTag>('');
   const [draftDesignPartner, setDraftDesignPartner] = useState('');
@@ -211,6 +215,21 @@ export function AdminPortalModal({
   const selectedItem = useMemo(() => {
     return filteredInquiries.find((i) => i.id === selectedId) ?? filteredInquiries[0] ?? null;
   }, [filteredInquiries, selectedId]);
+
+  useEffect(() => {
+    if (!selectedItem || !user) {
+      setAgentAssessment(null);
+      return;
+    }
+    let active = true;
+    setAgentAssessmentLoading(true);
+    setAgentAssessment(null);
+    void fetchAgentIntakeAssessment(selectedItem.id)
+      .then((result) => { if (active) setAgentAssessment(result); })
+      .catch(() => { if (active) setAgentAssessment(null); })
+      .finally(() => { if (active) setAgentAssessmentLoading(false); });
+    return () => { active = false; };
+  }, [selectedItem?.id, user]);
 
   useEffect(() => {
     if (selectedItem) {
@@ -819,6 +838,56 @@ export function AdminPortalModal({
                       <div className="bg-white/60 rounded-xl p-4 text-sm text-[#0B2228] leading-relaxed whitespace-pre-wrap">
                         {selectedItem.message || 'No additional notes provided.'}
                       </div>
+
+                      <section className="rounded-xl border border-[#D6DFE1] bg-[#F7FAFA] p-4 space-y-3" aria-live="polite">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-semibold text-[#0B2228]">Agent qualification</p>
+                            <p className="text-[11px] text-[#7E9094]">Internal assessment · human review required</p>
+                          </div>
+                          {agentAssessment?.status === 'complete' && agentAssessment.assessment ? (
+                            <span className="text-[10px] uppercase tracking-wider font-bold text-[#0B5563]">
+                              {agentAssessment.assessment.priority} priority
+                            </span>
+                          ) : null}
+                        </div>
+                        {agentAssessmentLoading ? (
+                          <p className="text-xs text-[#43585D]">Checking assessment status…</p>
+                        ) : agentAssessment?.status === 'complete' && agentAssessment.assessment ? (
+                          <>
+                            <div className="flex flex-wrap gap-2 text-[11px]">
+                              <span className="rounded-full bg-white px-2.5 py-1 text-[#0B5563] font-semibold">{agentAssessment.assessment.fit} fit · {agentAssessment.assessment.fitScore}/100</span>
+                              <span className="rounded-full bg-white px-2.5 py-1 text-[#43585D]">{agentAssessment.assessment.leadType}</span>
+                            </div>
+                            <p className="text-sm leading-relaxed text-[#0B2228]">{agentAssessment.assessment.summary}</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                              <div>
+                                <p className="font-semibold text-[#0B2228] mb-1">Qualification signals</p>
+                                <ul className="list-disc pl-4 space-y-1 text-[#43585D]">
+                                  {agentAssessment.assessment.qualificationReasons.map((reason, index) => <li key={index}>{reason}</li>)}
+                                </ul>
+                              </div>
+                              <div>
+                                <p className="font-semibold text-[#0B2228] mb-1">Information still needed</p>
+                                <ul className="list-disc pl-4 space-y-1 text-[#43585D]">
+                                  {agentAssessment.assessment.missingInformation.length ? agentAssessment.assessment.missingInformation.map((item, index) => <li key={index}>{item}</li>) : <li>No gaps identified by the agent.</li>}
+                                </ul>
+                              </div>
+                            </div>
+                            <div className="rounded-lg bg-white p-3">
+                              <p className="text-[10px] uppercase tracking-wider font-bold text-[#7E9094] mb-1">Recommended next step · review before action</p>
+                              <p className="text-xs text-[#0B2228]">{agentAssessment.assessment.recommendedNextStep}</p>
+                            </div>
+                            <p className="text-[10px] text-[#7E9094]">Evidence hash: {agentAssessment.assessment.ledgerHead.slice(0, 16)}… · {new Date(agentAssessment.assessment.assessedAt).toLocaleString()}</p>
+                          </>
+                        ) : agentAssessment?.status === 'queued' ? (
+                          <p className="text-xs text-[#43585D]">Assessment queued by the agent runtime.</p>
+                        ) : agentAssessment?.status === 'failed' ? (
+                          <p className="text-xs text-[#9A3412]">Assessment failed. The inquiry is safely retained for manual review.</p>
+                        ) : (
+                          <p className="text-xs text-[#43585D]">{adminHealth?.agentIntakeEnabled ? 'No assessment recorded for this inquiry yet.' : 'Agent intake is not enabled on the connected backend.'}</p>
+                        )}
+                      </section>
 
                       <div className="space-y-3 pt-2 border-t border-[#D6DFE1]">
                         <div>
