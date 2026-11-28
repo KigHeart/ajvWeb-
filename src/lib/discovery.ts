@@ -1,4 +1,5 @@
 import { authHeaders } from './authSession';
+import { apiUrl } from './apiBase';
 
 export type DiscoverySector =
   | 'Financial services'
@@ -183,7 +184,7 @@ export function getScoreThresholdLabel(
 }
 
 export async function fetchDiscoveryOrgs(): Promise<DiscoveryOrgRecord[]> {
-  const res = await fetch('/api/discovery/orgs', { headers: authHeaders() });
+  const res = await fetch(apiUrl('/api/discovery/orgs')), { headers: authHeaders() });
   if (!res.ok) {
     throw new Error('Unable to load discovery organisations.');
   }
@@ -220,7 +221,7 @@ export async function saveDiscoveryOrg(
   }
 
   if (input.id) {
-    const res = await fetch(`/api/discovery/orgs/${encodeURIComponent(input.id)}`, {
+    const res = await fetch(apiUrl(`/api/discovery/orgs/${encodeURIComponent(input.id)}`)), {
       method: 'PUT',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -229,7 +230,7 @@ export async function saveDiscoveryOrg(
     return input.id;
   }
 
-  const res = await fetch('/api/discovery/orgs', {
+  const res = await fetch(apiUrl('/api/discovery/orgs')), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -240,7 +241,7 @@ export async function saveDiscoveryOrg(
 }
 
 export async function deleteDiscoveryOrg(orgId: string): Promise<void> {
-  const res = await fetch(`/api/discovery/orgs/${encodeURIComponent(orgId)}`, {
+  const res = await fetch(apiUrl(`/api/discovery/orgs/${encodeURIComponent(orgId)}`)), {
     method: 'DELETE',
     headers: authHeaders(),
   });
@@ -248,7 +249,7 @@ export async function deleteDiscoveryOrg(orgId: string): Promise<void> {
 }
 
 export async function fetchVentureOpportunities(): Promise<VentureOpportunityRecord[]> {
-  const res = await fetch('/api/discovery/opportunities', { headers: authHeaders() });
+  const res = await fetch(apiUrl('/api/discovery/opportunities')), { headers: authHeaders() });
   if (!res.ok) {
     throw new Error('Unable to load venture opportunities.');
   }
@@ -294,7 +295,7 @@ export async function saveVentureOpportunity(
   }
 
   if (input.id) {
-    const res = await fetch(`/api/discovery/opportunities/${encodeURIComponent(input.id)}`, {
+    const res = await fetch(apiUrl(`/api/discovery/opportunities/${encodeURIComponent(input.id)}`)), {
       method: 'PUT',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -303,7 +304,7 @@ export async function saveVentureOpportunity(
     return input.id;
   }
 
-  const res = await fetch('/api/discovery/opportunities', {
+  const res = await fetch(apiUrl('/api/discovery/opportunities')), {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -314,7 +315,7 @@ export async function saveVentureOpportunity(
 }
 
 export async function deleteVentureOpportunity(oppId: string): Promise<void> {
-  const res = await fetch(`/api/discovery/opportunities/${encodeURIComponent(oppId)}`, {
+  const res = await fetch(apiUrl(`/api/discovery/opportunities/${encodeURIComponent(oppId)}`)), {
     method: 'DELETE',
     headers: authHeaders(),
   });
