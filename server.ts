@@ -308,6 +308,28 @@ async function startServer() {
     }
   }
   const app = express();
+  const allowedOrigins = new Set(
+    (process.env.AJENTIR_ALLOWED_ORIGINS || "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const origin = req.header("Origin");
+    const allowed = Boolean(origin && allowedOrigins.has(origin));
+    if (allowed && origin) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.setHeader("Access-Control-Max-Age", "600");
+    }
+    if (req.method === "OPTIONS") {
+      res.status(allowed ? 204 : 403).end();
+      return;
+    }
+    next();
+  });
   const ventureDesk = createVentureDeskRouter();
   app.use("/api/venture-desk", ventureDesk.router);
 
