@@ -300,6 +300,13 @@ async function dispatchIntakeAssessment(
 
 async function startServer() {
   const store = openDatabase(DB_PATH);
+  if (process.env.AJENTIR_AGENT_INTAKE_ENABLED === "true") {
+    const existingInquiries = store.listInquiries();
+    for (const inquiryId of store.listQueuedIntakeAssessmentIds(25)) {
+      const inquiry = existingInquiries.find((item) => item.id === inquiryId);
+      if (inquiry) void dispatchIntakeAssessment(store, inquiryId, inquiry);
+    }
+  }
   const app = express();
   const ventureDesk = createVentureDeskRouter();
   app.use("/api/venture-desk", ventureDesk.router);
