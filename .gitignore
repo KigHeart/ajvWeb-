@@ -6,6 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+!.env.agent.example
 /data/
 server.js
+agent-service.js
 /agent-data/
